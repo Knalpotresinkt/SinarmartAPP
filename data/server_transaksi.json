@@ -1,0 +1,14 @@
+[
+  {
+    "kunciUnik": "e4a29618-b78f-49e1-bf78-eecb9be382c3",
+    "nomorTransaksi": "TRX-20261203-0001",
+    "waktuTransaksi": "2026-12-03T09:35:46.8615626",
+    "kasir": "Rina",
+    "subtotal": 136000,
+    "diskon": 6800,
+    "total": 129200,
+    "metodeBayar": "QRIS",
+    "statusSinkronisasi": "TERKIRIM",
+    "items": [{"kode":"BRG001","nama":"Beras 5 kg","qty":2,"harga":68000}]
+  }
+]
