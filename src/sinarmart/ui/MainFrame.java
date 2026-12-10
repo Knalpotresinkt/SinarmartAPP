@@ -14,18 +14,22 @@ import sinarmart.model.Shift;
 import sinarmart.model.Struk;
 import sinarmart.model.Transaksi;
 import sinarmart.service.PosController;
+import sinarmart.service.SinarMartRepository;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 public class MainFrame extends JFrame {
     private final PosController controller;
+    private final SinarMartRepository repo;
 
     // Header Status
     private JLabel lblStatusShift;
@@ -68,8 +72,9 @@ public class MainFrame extends JFrame {
 
     public MainFrame() {
         this.controller = new PosController();
+        this.repo = new SinarMartRepository();
         setTitle("POS Toko Sinar Mart - Desktop GUI (Java Swing)");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setSize(1220, 760);
         setLocationRelativeTo(null);
 
@@ -134,20 +139,25 @@ public class MainFrame extends JFrame {
         JPanel panel = new JPanel(new GridLayout(1, 2, 12, 12));
         panel.setBorder(new EmptyBorder(10, 10, 10, 10));
 
-        // KIRI: Katalog Barang
+        // KIRI: Katalog Barang Aktif
         JPanel panelKiri = new JPanel(new BorderLayout(8, 8));
-        panelKiri.setBorder(new TitledBorder("Pilih / Cari Barang"));
+        panelKiri.setBorder(new TitledBorder("Pilih / Cari Barang Aktif"));
 
         JPanel barCari = new JPanel(new BorderLayout(6, 6));
         txtCariBarang = new JTextField();
-        txtCariBarang.setToolTipText("Cari kode atau nama barang...");
+        txtCariBarang.setToolTipText("Cari kode atau nama barang aktif...");
         txtCariBarang.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             public void insertUpdate(javax.swing.event.DocumentEvent e) { muatTabelKatalog(); }
             public void removeUpdate(javax.swing.event.DocumentEvent e) { muatTabelKatalog(); }
             public void changedUpdate(javax.swing.event.DocumentEvent e) { muatTabelKatalog(); }
         });
-        barCari.add(new JLabel("Cari Barang: "), BorderLayout.WEST);
+
+        JButton btnRefreshBarang = new JButton("Refresh Barang Aktif");
+        btnRefreshBarang.addActionListener(e -> refreshSemuaTampilan());
+
+        barCari.add(new JLabel("Cari Barang Aktif: "), BorderLayout.WEST);
         barCari.add(txtCariBarang, BorderLayout.CENTER);
+        barCari.add(btnRefreshBarang, BorderLayout.EAST);
 
         modelKatalog = new DefaultTableModel(new String[]{"Kode", "Nama Barang", "Harga Jual", "Stok", "Status Stok"}, 0) {
             public boolean isCellEditable(int r, int c) { return false; }
@@ -222,6 +232,8 @@ public class MainFrame extends JFrame {
             public void removeUpdate(javax.swing.event.DocumentEvent e) { hitungPreviewKembalian(); }
             public void changedUpdate(javax.swing.event.DocumentEvent e) { hitungPreviewKembalian(); }
         });
+
+        cmbMetodeBayar.addActionListener(e -> aturModeInputPembayaran());
 
         lblKembalian = new JLabel("Rp 0");
         lblKembalian.setFont(new Font("SansSerif", Font.BOLD, 14));
@@ -349,10 +361,28 @@ public class MainFrame extends JFrame {
         btnTutupShift.setForeground(Color.WHITE);
         btnTutupShift.addActionListener(e -> {
             try {
+                Shift s = controller.getShiftSaatIni();
+                if (s == null || !s.isTerbuka()) {
+                    throw new IllegalStateException("Tidak ada shift yang sedang terbuka.");
+                }
                 long fisik = Long.parseLong(txtUangFisik.getText().trim());
+                long selisih = s.hitungSelisih(fisik);
+                String namaKasir = s.getNamaKasir();
+                String idShift = s.getIdShift();
+                long modalAwal = s.getModalAwal();
+                long uangSeharusnya = s.hitungUangSeharusnya();
+
                 controller.tutupShiftSaatIni(fisik, txtCatatanShift.getText());
+
+                String hasilKlarifikasi = repo.evaluasiCatatanTutupShift(selisih, txtCatatanShift.getText());
+                repo.catatAuditTutupShift(namaKasir, idShift, modalAwal, uangSeharusnya, fisik, selisih, hasilKlarifikasi);
+
                 refreshSemuaTampilan();
-                JOptionPane.showMessageDialog(this, "Shift berhasil ditutup dan dikunci permanen.", "Shift Terkunci", JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.showMessageDialog(this,
+                    "Shift berhasil ditutup dan dikunci permanen.\nStatus Audit: " + hasilKlarifikasi,
+                    "Shift Terkunci", JOptionPane.INFORMATION_MESSAGE);
+            } catch (NumberFormatException ex) {
+                tampilError("Masukkan nominal angka yang valid untuk uang fisik.");
             } catch (Exception ex) {
                 tampilError(ex.getMessage());
             }
@@ -383,7 +413,7 @@ public class MainFrame extends JFrame {
         JPanel barAksi = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton btnTerimaBarang = new JButton("+ Penerimaan Barang Masuk (Restock)");
         btnTerimaBarang.addActionListener(e -> {
-            String kode = JOptionPane.showInputDialog(this, "Masukkan Kode Barang (misal BRG004):");
+            String kode = JOptionPane.showInputDialog(this, "Masukkan Kode Barang (misal B004):");
             if (kode == null) return;
             Barang b = controller.getBarangByKode(kode.trim());
             if (b == null) {
@@ -489,7 +519,7 @@ public class MainFrame extends JFrame {
     }
 
     private void dialogTambahBarangBaru() {
-        JTextField txtKode = new JTextField("BRG009");
+        JTextField txtKode = new JTextField("B005");
         JTextField txtNama = new JTextField();
         JTextField txtKat = new JTextField("Sembako");
         JTextField txtSat = new JTextField("Pcs");
@@ -548,7 +578,15 @@ public class MainFrame extends JFrame {
             }
             String kode = modelKatalog.getValueAt(row, 0).toString();
             int qty = (Integer) spnQtyTambah.getValue();
+
+            // Sinkronkan status terbaru dari database sebelum menambahkan ke keranjang
+            controller.muatBarangDariDatabase();
             Barang barang = controller.getBarangByKode(kode);
+            if (barang == null || !barang.isAktif()) {
+                refreshSemuaTampilan();
+                throw new IllegalStateException("Barang '" + kode + "' berstatus NONAKTIF dan tidak dapat ditambahkan ke keranjang.");
+            }
+
             controller.getTransaksiAktif().tambahBarang(barang, qty);
             refreshSemuaTampilan();
         } catch (Exception ex) {
@@ -589,34 +627,100 @@ public class MainFrame extends JFrame {
         }
     }
 
+    private void aturModeInputPembayaran() {
+        String metode = (String) cmbMetodeBayar.getSelectedItem();
+        Transaksi trx = controller.getTransaksiAktif();
+        if ("Tunai".equals(metode)) {
+            txtNominalBayar.setEditable(true);
+            txtNominalBayar.setBackground(Color.WHITE);
+        } else {
+            txtNominalBayar.setEditable(false);
+            txtNominalBayar.setBackground(new Color(238, 242, 246));
+            if (trx != null) {
+                txtNominalBayar.setText(String.valueOf(trx.hitungTotal()));
+            } else {
+                txtNominalBayar.setText("0");
+            }
+            lblKembalian.setText("Rp 0");
+        }
+    }
+
     private void aksiProsesBayar() {
         Transaksi trx = controller.getTransaksiAktif();
         if (trx == null) {
             tampilError("Tidak ada transaksi aktif.");
             return;
         }
+        if (trx.getDaftarDetail().isEmpty()) {
+            tampilError("Keranjang belanja masih kosong.");
+            return;
+        }
         try {
+            // Pastikan seluruh item di keranjang masih berstatus AKTIF
+            List<String> kodeDiKeranjang = new ArrayList<>();
+            for (DetailTransaksi d : trx.getDaftarDetail()) {
+                if (!d.getBarang().isAktif()) {
+                    throw new IllegalStateException("Barang '" + d.getBarang().getNama() + "' berstatus NONAKTIF dan tidak boleh dijual.");
+                }
+                kodeDiKeranjang.add(d.getBarang().getKode());
+            }
+            try {
+                repo.pastikanSemuaBarangAktifDiDb(kodeDiKeranjang);
+            } catch (SQLException ignored) {
+                // Tetap izinkan lanjut saat simulasi offline tanpa koneksi MySQL
+            }
+
             String metode = (String) cmbMetodeBayar.getSelectedItem();
             Pembayaran pembayaran;
+            String noReferensi = null;
+            long nominalBayar;
+
             if ("Tunai".equals(metode)) {
-                long nominal = Long.parseLong(txtNominalBayar.getText().trim());
-                pembayaran = new PembayaranTunai(nominal);
+                nominalBayar = Long.parseLong(txtNominalBayar.getText().trim());
+                pembayaran = new PembayaranTunai(nominalBayar);
             } else {
-                int konfirmasi = JOptionPane.showConfirmDialog(
+                DialogPembayaranNonTunai dlgNonTunai = new DialogPembayaranNonTunai(
                     this,
-                    "Apakah bukti pembayaran " + metode + " sebesar Rp" +
-                    Struk.formatRupiahAngka(trx.hitungTotal()) + " sudah diterima?",
-                    "Konfirmasi " + metode,
-                    JOptionPane.YES_NO_OPTION
+                    trx.getNomorTransaksi(),
+                    metode,
+                    trx.hitungTotal()
                 );
-                pembayaran = new PembayaranNonTunai(metode, trx.hitungTotal(), konfirmasi == JOptionPane.YES_OPTION);
+                dlgNonTunai.setVisible(true);
+
+                if (!dlgNonTunai.isLunas()) {
+                    JOptionPane.showMessageDialog(
+                        this,
+                        "Pembayaran " + metode + " belum dikonfirmasi lunas (status masih menunggu pembayaran).",
+                        "Menunggu Pembayaran",
+                        JOptionPane.WARNING_MESSAGE
+                    );
+                    return;
+                }
+
+                nominalBayar = trx.hitungTotal();
+                noReferensi = dlgNonTunai.getNomorReferensi();
+                pembayaran = new PembayaranNonTunai(
+                    metode,
+                    nominalBayar,
+                    true,
+                    noReferensi
+                );
             }
 
             strukTerakhir = controller.selesaikanTransaksiAktif(pembayaran);
+
+            // Simpan transaksi ke database MySQL jika jaringan ONLINE
+            if (controller.getLayananServer().isOnline()) {
+                try {
+                    repo.simpanTransaksiPosKeMySQL(trx, metode, nominalBayar, noReferensi);
+                } catch (SQLException ignored) {}
+            }
+
+            txtNominalBayar.setText("");
             refreshSemuaTampilan();
             tampilkanDialogStruk(strukTerakhir, false);
         } catch (NumberFormatException ex) {
-            tampilError("Nominal pembayaran tunai harus berupa angka.");
+            tampilError("Masukkan nominal pembayaran angka yang valid.");
         } catch (Exception ex) {
             tampilError(ex.getMessage());
         }
@@ -630,15 +734,22 @@ public class MainFrame extends JFrame {
             // 1. Set jaringan Offline seperti Bukti 1
             controller.getLayananServer().setOnline(false);
 
+            Barang b1 = controller.getBarangByKode("B001") != null ? controller.getBarangByKode("B001") : controller.getBarangByKode("BRG001");
+            Barang b2 = controller.getBarangByKode("B002") != null ? controller.getBarangByKode("B002") : controller.getBarangByKode("BRG002");
+            Barang b3 = controller.getBarangByKode("B003") != null ? controller.getBarangByKode("B003") : controller.getBarangByKode("BRG003");
+            if (b1 == null || b2 == null || b3 == null) {
+                throw new IllegalStateException("Data barang uji (B001–B003) belum tersedia.");
+            }
+
             Transaksi trxBukti1 = new Transaksi(
                 "TRX-20261205-0007",
                 "Rina",
                 controller.getShiftSaatIni().getIdShift(),
                 LocalDateTime.of(2026, 12, 5, 9, 41)
             );
-            trxBukti1.tambahBarang(controller.getBarangByKode("BRG001"), 1); // Beras 5 kg 68.000
-            trxBukti1.tambahBarang(controller.getBarangByKode("BRG002"), 2); // Minyak 1 L 36.000
-            trxBukti1.tambahBarang(controller.getBarangByKode("BRG003"), 3); // Teh Botol 15.000
+            trxBukti1.tambahBarang(b1, 1); // Beras 5 kg 68.000
+            trxBukti1.tambahBarang(b2, 2); // Minyak 1 L 36.000
+            trxBukti1.tambahBarang(b3, 3); // Teh Botol 15.000
 
             Struk s = trxBukti1.prosesPembayaran(new PembayaranTunai(120000));
             s.cetakDanSimpanSekali("struk");
@@ -715,8 +826,10 @@ public class MainFrame extends JFrame {
 
     private void muatTabelKatalog() {
         modelKatalog.setRowCount(0);
+        // Hanya memuat barang yang berstatus AKTIF (aktif = 1)
         List<Barang> list = controller.cariBarang(txtCariBarang.getText());
         for (Barang b : list) {
+            if (!b.isAktif()) continue;
             modelKatalog.addRow(new Object[]{
                 b.getKode(),
                 b.getNama(),
@@ -729,7 +842,7 @@ public class MainFrame extends JFrame {
 
     private void muatTabelGudang() {
         modelGudang.setRowCount(0);
-        for (Barang b : controller.cariBarang("")) {
+        for (Barang b : controller.getSemuaBarangGudang()) {
             modelGudang.addRow(new Object[]{
                 b.getKode(),
                 b.getNama(),
@@ -766,6 +879,7 @@ public class MainFrame extends JFrame {
         lblSubtotal.setText("Rp " + Struk.formatRupiahAngka(trx.hitungSubtotal()));
         lblDiskon.setText("Rp " + Struk.formatRupiahAngka(trx.hitungDiskon()));
         lblTotal.setText("Rp " + Struk.formatRupiahAngka(trx.hitungTotal()));
+        aturModeInputPembayaran();
         hitungPreviewKembalian();
     }
 

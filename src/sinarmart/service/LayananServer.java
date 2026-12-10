@@ -6,6 +6,7 @@ package sinarmart.service;
 
 import sinarmart.model.Barang;
 import sinarmart.model.DetailTransaksi;
+import sinarmart.model.PembayaranNonTunai;
 import sinarmart.model.Retur;
 import sinarmart.model.Shift;
 import sinarmart.model.Transaksi;
@@ -52,6 +53,20 @@ public class LayananServer {
 
     private Connection bukaKoneksi() throws SQLException {
         return DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+    }
+
+    /**
+     * Memastikan kolom status & no_referensi (P4c QRIS/Transfer) tersedia di tabel transaksi
+     * sebelum memulai transaksi database (autoCommit = false).
+     */
+    private void pastikanKolomTransaksi(Connection conn) {
+        try (Statement st = conn.createStatement()) {
+            st.execute("ALTER TABLE transaksi ADD COLUMN status ENUM('lunas','diduga_duplikat') NOT NULL DEFAULT 'lunas'");
+        } catch (SQLException ignored) {}
+
+        try (Statement st = conn.createStatement()) {
+            st.execute("ALTER TABLE transaksi ADD COLUMN no_referensi VARCHAR(60) NULL");
+        } catch (SQLException ignored) {}
     }
 
     private String deteksiKolomKodeBarang(Connection conn) throws SQLException {
@@ -290,12 +305,23 @@ public class LayananServer {
         HasilPenerimaan hasil;
 
         try (Connection conn = bukaKoneksi()) {
+            pastikanKolomTransaksi(conn);
+
             if (kunciUnikDiterima.contains(transaksi.getKunciUnik()) || sudahAdaDiMySql(conn, transaksi.getKunciUnik())) {
                 kunciUnikDiterima.add(transaksi.getKunciUnik());
                 hasil = HasilPenerimaan.DUPLIKAT_DIABAIKAN;
             } else {
                 for (DetailTransaksi d : transaksi.getDaftarDetail()) {
                     pastikanBarangAda(conn, d.getBarang());
+                }
+
+                // Ambil nomor referensi jika metode pembayaran non-tunai (QRIS / Transfer Bank)
+                String noReferensi = null;
+                if (transaksi.getPembayaran() instanceof PembayaranNonTunai nonTunai) {
+                    String ref = nonTunai.getNomorReferensi();
+                    if (ref != null && !ref.trim().isEmpty()) {
+                        noReferensi = ref.trim();
+                    }
                 }
 
                 conn.setAutoCommit(false);
@@ -305,8 +331,8 @@ public class LayananServer {
                     String noTrxDb = pastikanNomorTransaksiUnik(conn, transaksi.getNomorTransaksi());
 
                     String sqlTrx = "INSERT INTO transaksi " +
-                        "(no_transaksi, kunci_idempoten, shift_id, waktu, subtotal, diskon, total, metode_bayar, nominal_bayar, kembalian, status) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lunas')";
+                        "(no_transaksi, kunci_idempoten, shift_id, waktu, subtotal, diskon, total, metode_bayar, nominal_bayar, kembalian, status, no_referensi) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lunas', ?)";
 
                     int transaksiDbId;
                     try (PreparedStatement ps = conn.prepareStatement(sqlTrx, Statement.RETURN_GENERATED_KEYS)) {
@@ -320,6 +346,11 @@ public class LayananServer {
                         ps.setString(8, mapMetodeBayarEnum(transaksi.getPembayaran().getMetode()));
                         ps.setLong(9, transaksi.getPembayaran().getNominalBayar());
                         ps.setLong(10, transaksi.hitungKembalian());
+                        if (noReferensi != null) {
+                            ps.setString(11, noReferensi);
+                        } else {
+                            ps.setNull(11, Types.VARCHAR);
+                        }
                         ps.executeUpdate();
 
                         try (ResultSet keys = ps.getGeneratedKeys()) {

@@ -1,11 +1,7 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package sinarmart.model;
 
 public class Barang {
-    private final String kode;
+    private String kode;
     private String nama;
     private String kategori;
     private String satuan;
@@ -16,30 +12,26 @@ public class Barang {
     private boolean aktif;
 
     public Barang(String kode, String nama, String kategori, String satuan,
+                  long hargaBeli, long hargaJual, int stok, int stokMinimum, boolean disetujuiPemilik) {
+        this(kode, nama, kategori, satuan, hargaBeli, hargaJual, stok, stokMinimum, disetujuiPemilik, true);
+    }
+
+    public Barang(String kode, String nama, String kategori, String satuan,
                   long hargaBeli, long hargaJual, int stok, int stokMinimum,
-                  boolean disetujuiPemilik) {
+                  boolean disetujuiPemilik, boolean aktif) {
         if (kode == null || kode.trim().isEmpty()) {
-            throw new IllegalArgumentException("Kode barang wajib diisi.");
+            throw new IllegalArgumentException("Kode barang tidak boleh kosong.");
         }
         if (nama == null || nama.trim().isEmpty()) {
-            throw new IllegalArgumentException("Nama barang wajib diisi.");
+            throw new IllegalArgumentException("Nama barang tidak boleh kosong.");
         }
-        if (hargaBeli < 0 || hargaJual < 0) {
-            throw new IllegalArgumentException("Harga tidak boleh negatif.");
+        if (hargaBeli < 0 || hargaJual < 0 || stok < 0 || stokMinimum < 0) {
+            throw new IllegalArgumentException("Harga dan stok tidak boleh bernilai negatif.");
         }
-        // Aturan Bisnis 1: Harga jual tidak boleh < harga beli kecuali disetujui pemilik
         if (hargaJual < hargaBeli && !disetujuiPemilik) {
-            throw new IllegalArgumentException(
-                "Aturan 1 Ditolak: Harga jual (Rp" + hargaJual +
-                ") lebih rendah dari harga beli (Rp" + hargaBeli +
-                ") tanpa persetujuan pemilik."
-            );
+            throw new IllegalArgumentException("Harga jual tidak boleh lebih rendah dari harga beli tanpa persetujuan Pemilik.");
         }
-        if (stok < 0 || stokMinimum < 0) {
-            throw new IllegalArgumentException("Stok tidak boleh negatif.");
-        }
-
-        this.kode = kode.trim().toUpperCase();
+        this.kode = kode.trim();
         this.nama = nama.trim();
         this.kategori = kategori;
         this.satuan = satuan;
@@ -47,20 +39,26 @@ public class Barang {
         this.hargaJual = hargaJual;
         this.stok = stok;
         this.stokMinimum = stokMinimum;
-        this.aktif = true;
+        this.aktif = aktif;
     }
 
-    public boolean cekStokCukup(int jumlahDiminta) {
-        return aktif && jumlahDiminta > 0 && this.stok >= jumlahDiminta;
+    public String getKode() { return kode; }
+    public String getNama() { return nama; }
+    public String getKategori() { return kategori; }
+    public String getSatuan() { return satuan; }
+    public long getHargaBeli() { return hargaBeli; }
+    public long getHargaJual() { return hargaJual; }
+    public int getStok() { return stok; }
+    public int getStokMinimum() { return stokMinimum; }
+    public boolean isAktif() { return aktif; }
+    public void setAktif(boolean aktif) { this.aktif = aktif; }
+
+    public boolean cekStokCukup(int jumlah) {
+        return jumlah > 0 && this.stok >= jumlah;
     }
 
-    public void kurangiStok(int jumlah) {
-        if (!cekStokCukup(jumlah)) {
-            throw new IllegalStateException(
-                "Aturan 2 Ditolak: Stok '" + nama + "' tidak mencukupi (tersedia: " + stok + ", diminta: " + jumlah + ")."
-            );
-        }
-        this.stok -= jumlah;
+    public boolean isStokMenipis() {
+        return stok <= stokMinimum;
     }
 
     public void tambahStok(int jumlah) {
@@ -70,39 +68,13 @@ public class Barang {
         this.stok += jumlah;
     }
 
-    public boolean isStokMenipis() {
-        return aktif && stok < stokMinimum;
-    }
-
-    public void perbaruiHarga(long hargaBeliBaru, long hargaJualBaru, boolean disetujuiPemilik) {
-        if (hargaJualBaru < hargaBeliBaru && !disetujuiPemilik) {
-            throw new IllegalArgumentException(
-                "Aturan 1 Ditolak: Harga jual baru tidak boleh lebih rendah dari harga beli tanpa persetujuan pemilik."
-            );
+    public void kurangiStok(int jumlah) {
+        if (jumlah <= 0) {
+            throw new IllegalArgumentException("Jumlah pengurangan stok harus lebih dari 0.");
         }
-        this.hargaBeli = hargaBeliBaru;
-        this.hargaJual = hargaJualBaru;
-    }
-
-    public void nonaktifkan() {
-        // Proses Bisnis P1: Barang yang tidak dijual lagi dinonaktifkan, bukan dihapus
-        this.aktif = false;
-    }
-
-    public String getKode() { return kode; }
-    public String getNama() { return nama; }
-    public void setNama(String nama) { this.nama = nama; }
-    public String getKategori() { return kategori; }
-    public String getSatuan() { return satuan; }
-    public long getHargaBeli() { return hargaBeli; }
-    public long getHargaJual() { return hargaJual; }
-    public int getStok() { return stok; }
-    public int getStokMinimum() { return stokMinimum; }
-    public void setStokMinimum(int stokMinimum) { this.stokMinimum = stokMinimum; }
-    public boolean isAktif() { return aktif; }
-
-    @Override
-    public String toString() {
-        return kode + " - " + nama + " (Rp" + hargaJual + " | Stok: " + stok + ")";
+        if (jumlah > this.stok) {
+            throw new IllegalStateException("Stok '" + nama + "' tidak mencukupi (tersedia: " + stok + ").");
+        }
+        this.stok -= jumlah;
     }
 }

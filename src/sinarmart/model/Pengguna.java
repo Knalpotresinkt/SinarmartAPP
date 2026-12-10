@@ -1,16 +1,12 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package sinarmart.model;
 
 public class Pengguna {
-    private int id;
-    private String nama;
-    private String username;
-    private String passwordHash;
-    private String peran; // "pemilik", "kasir", "admin_gudang"
-    private boolean aktif;
+    private final int id;
+    private final String nama;
+    private final String username;
+    private final String passwordHash;
+    private final String peran;
+    private final boolean aktif;
 
     public Pengguna(int id, String nama, String username, String passwordHash, String peran, boolean aktif) {
         this.id = id;
@@ -21,28 +17,32 @@ public class Pengguna {
         this.aktif = aktif;
     }
 
-    public boolean bolehAkses(String modul) {
-        if (!aktif) return false;
-        if ("pemilik".equalsIgnoreCase(peran)) return true; // Superadmin
-        if ("kasir".equalsIgnoreCase(peran)) {
-            return modul.equals("POS") || modul.equals("SHIFT") || modul.equals("RETUR");
-        }
-        if ("admin_gudang".equalsIgnoreCase(peran)) {
-            return modul.equals("BARANG") || modul.equals("PENGADAAN");
-        }
-        return false;
-    }
-
-    public void pastikanBerwenang(String modul) {
-        if (!bolehAkses(modul)) {
-            throw new SecurityException("Akses Ditolak: Anda tidak memiliki wewenang untuk membuka modul ini");
-        }
-    }
-
     public int getId() { return id; }
     public String getNama() { return nama; }
     public String getUsername() { return username; }
     public String getPasswordHash() { return passwordHash; }
     public String getPeran() { return peran; }
     public boolean isAktif() { return aktif; }
+
+    public boolean bolehAkses(String modul) {
+        if ("pemilik".equalsIgnoreCase(peran)) {
+            return true;
+        }
+        if ("kasir".equalsIgnoreCase(peran)) {
+            return "POS".equalsIgnoreCase(modul) || "RETUR".equalsIgnoreCase(modul);
+        }
+        if ("admin_gudang".equalsIgnoreCase(peran)) {
+            return "BARANG".equalsIgnoreCase(modul) || "PENGADAAN".equalsIgnoreCase(modul);
+        }
+        if ("pemasok".equalsIgnoreCase(peran)) {
+            return "PEMASOK".equalsIgnoreCase(modul);
+        }
+        return false;
+    }
+
+    public void pastikanBerwenang(String modul) {
+        if (!bolehAkses(modul)) {
+            throw new SecurityException("Akses Ditolak: Peran '" + peran.toUpperCase() + "' tidak memiliki hak akses ke modul " + modul + ".");
+        }
+    }
 }

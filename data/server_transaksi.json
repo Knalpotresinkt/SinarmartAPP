@@ -1,6 +1,30 @@
 [
   {
-    "kunciUnik": "10fd1cf2-a8d5-46ba-922a-3314ef67a6f3",
+    "kunciUnik": "db3131ef-3d40-460b-9fdc-37de7c1b9983",
+    "nomorTransaksi": "TRX-20261210-0001",
+    "waktuTransaksi": "2026-12-10T13:17:12.5366854",
+    "kasir": "Rina",
+    "subtotal": 103000,
+    "diskon": 5150,
+    "total": 97850,
+    "metodeBayar": "QRIS",
+    "statusSinkronisasi": "TERKIRIM",
+    "items": [{"kode":"B001","nama":"Beras 5 kg","qty":1,"harga":68000},{"kode":"B003","nama":"Teh Botol","qty":1,"harga":5000},{"kode":"B004","nama":"Air Mineral 600 ml","qty":10,"harga":3000}]
+  },
+  {
+    "kunciUnik": "53450af0-c9c0-49e3-8712-35e975136fe8",
+    "nomorTransaksi": "TRX-20261210-0002",
+    "waktuTransaksi": "2026-12-10T13:18:05.4529747",
+    "kasir": "Rina",
+    "subtotal": 204000,
+    "diskon": 10200,
+    "total": 193800,
+    "metodeBayar": "Tunai",
+    "statusSinkronisasi": "TERKIRIM",
+    "items": [{"kode":"B001","nama":"Beras 5 kg","qty":3,"harga":68000}]
+  },
+  {
+    "kunciUnik": "f297e08f-a605-4470-a7b3-dd9c8ed9185f",
     "nomorTransaksi": "TRX-20261205-0007",
     "waktuTransaksi": "2026-12-05T09:41:00",
     "kasir": "Rina",
@@ -9,6 +33,6 @@
     "total": 113050,
     "metodeBayar": "Tunai",
     "statusSinkronisasi": "TERKIRIM",
-    "items": [{"kode":"BRG001","nama":"Beras 5 kg","qty":1,"harga":68000},{"kode":"BRG002","nama":"Minyak 1 L","qty":2,"harga":18000},{"kode":"BRG003","nama":"Teh Botol","qty":3,"harga":5000}]
+    "items": [{"kode":"B001","nama":"Beras 5 kg","qty":1,"harga":68000},{"kode":"B002","nama":"Minyak 1 L","qty":2,"harga":18000},{"kode":"B003","nama":"Teh Botol","qty":3,"harga":5000}]
   }
 ]
